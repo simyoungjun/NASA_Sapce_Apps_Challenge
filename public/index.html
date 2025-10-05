@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NASA Space Datas rchive</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(ellipse at bottom, #0d1b2a 0%, #000000 100%);
+    color: #e0eaff;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .wrap {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+
+  h2 {
+    text-align: center;
+    font-size: 48px;
+    letter-spacing: 2px;
+    color: #80d0ff;
+    text-shadow: 0 0 10px #80d0ff, 0 0 20px #1e90ff;
+    font-family: 'Orbitron', system-ui, sans-serif;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  input, button {
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid #bbb;
+    background: #f8f8f8;
+    color: #333;
+    font-size: 14px;
+  }
+
+  button {
+    cursor: pointer;
+    background: linear-gradient(90deg, #f0f0f0, #dcdcdc);
+    border: 1px solid #aaa;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 8px rgba(180, 180, 180, 0.6);
+  }
+
+  .list .card {
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 12px;
+    margin: 10px 0;
+    background: rgba(13, 27, 42, 0.7);
+    box-shadow: 0 0 10px rgba(128, 208, 255, 0.1);
+  }
+
+  .title {
+    font-weight: 600;
+    color: #9ecfff;
+  }
+
+  .meta {
+    color: #a0a0a0;
+    font-size: 12px;
+  }
+
+  .small {
+    color: #cccccc;
+    font-size: 12px;
+  }
+
+  .detail {
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    background: rgba(20, 30, 50, 0.85);
+    padding: 12px;
+    margin-top: 12px;
+    box-shadow: 0 0 15px rgba(128, 208, 255, 0.1);
+  }
+
+  .pre {
+    white-space: pre-wrap;
+  }
+
+  a {
+    color: #80d0ff;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  /* --- Custom tooltips for buttons --- */
+  button[data-tip] { position: relative; }
+  button[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(248,248,248,0.95);
+    color: #111;
+    font-size: 12px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #bbb;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    z-index: 1000;
+  }
+  button[data-tip]::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-bottom: 0;
+    border-top-color: #bbb; /* small arrow border */
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    z-index: 1000;
+  }
+  button[data-tip]:hover::after,
+  button[data-tip]:hover::before,
+  button[data-tip]:focus-visible::after,
+  button[data-tip]:focus-visible::before {
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2 style="font-size:38px">NASANOVA</h2>
+
+  <div class="row">
+    <input id="q" style="flex:1" placeholder="키워드(제목/초록/저자)">
+    <button id="btnRag" title="Semantic AI search (RAG)" aria-label="Semantic AI search (RAG)" data-tip="Semantic AI search">🔍 AI</button>
+    <button id="btnAsk" title="Ask the AI a question" aria-label="Ask the AI a question" data-tip="Ask to AI anything">💬 Ask AI</button>
+    <button id="btnSearch" title="Keyword search (SQLite)" aria-label="Keyword search (SQLite)" data-tip="Keyword based search">🔍 Keyword</button>
+    <button id="btnAll" title="Show all papers" aria-label="Show all papers" data-tip="Show all papers">📚 View</button>
+    <button id="elasticSearch" title="Elasticsearch semantic search" aria-label="Elasticsearch semantic search" data-tip="Elasticsearch semantic search">🪐 ES</button>
+    <div id="searchResults"></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="detail" id="detail" style="display:none"></div>
+</div>
+
+
+
+<script>
+    const qEl = document.getElementById('q');
+    const listEl = document.getElementById('list');
+    const detailEl = document.getElementById('detail');
+    
+    // 페이지네이션 영역 생성
+    const pagerEl = document.createElement('div');
+    pagerEl.id = 'pager';
+    pagerEl.style = 'display:flex;gap:6px;flex-wrap:wrap;margin:16px 0';
+    document.querySelector('.wrap').appendChild(pagerEl);
+    
+    // 상태값
+    let lastQuery = '';
+    let lastMode = '';       // ''(일반 검색) | 'abs'(전체=초록만)
+    let lastPage = 1;
+    let lastPageSize = 20;
+    
+    // 버튼/키 핸들러
+    document.getElementById('btnSearch').onclick = () => {
+      lastQuery = qEl.value.trim();
+      lastMode = '';                 // 일반 검색
+      loadPaged(1);
+    };
+    document.getElementById('btnAll').onclick = () => {
+      qEl.value = '';
+      lastQuery = '';
+      lastMode = 'abs';              // 전체=초록만
+      loadPaged(1);
+    };
+    qEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        lastQuery = qEl.value.trim();
+        lastMode = '';               // 엔터는 일반 검색
+        loadPaged(1);
+      }
+    });
+    
+    // 페이지 단위 로드
+    async function loadPaged(page = 1) {
+      detailEl.style.display = 'none';
+      listEl.innerHTML = '불러오는 중...';
+      pagerEl.innerHTML = '';
+      lastPage = page;
+    
+      const url = '/api/papers?' + new URLSearchParams({
+        q: lastQuery,
+        mode: lastMode,          // '' | 'abs'
+        page,
+        pageSize: lastPageSize
+      }).toString();
+    
+      const r = await fetch(url);
+      if (!r.ok) { listEl.textContent = '에러가 발생했어요.'; return; }
+      const { items, total, totalPages } = await r.json();
+    
+      listEl.innerHTML = '';
+      if (!items?.length) { listEl.textContent = '결과 없음'; return; }
+    
+      for (const it of items) {
+        const div = document.createElement('div');
+        div.className = 'card';
+    
+        const authorsShort = (it.authors_text||'').split(',').slice(0,3).join(', ');
+        const abstractHtml = (lastMode === 'abs')
+          ? `<div class="small pre" style="margin-top:6px">${escapeHtml(it.abstract || '')}</div>`         // 전체: 초록 전체
+          : `<div class="small pre" style="margin-top:6px">${escapeHtml((it.abstract||'').slice(0,300))}${(it.abstract||'').length>300?'…':''}</div>`; // 일반: 300자
+    
+        div.innerHTML = `
+          <div class="title"><a href="#" data-id="${it.id}" class="link">${escapeHtml(it.title)}</a></div>
+          <div class="meta">#${it.id} · ${it.created_at} ${authorsShort ? `· ${escapeHtml(authorsShort)}${(it.authors_text||'').split(',').length>3?' 외':''}`:''}</div>
+          ${abstractHtml}
+        `;
+        listEl.appendChild(div);
+      }
+    
+      // 상세 링크
+      listEl.querySelectorAll('a.link').forEach(a=>{
+        a.onclick = async (e) => {
+          e.preventDefault();
+          const id = a.getAttribute('data-id');
+          await showDetail(id);
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        };
+      });
+    
+      renderPager(totalPages);
+    }
+    
+    // 페이지네이션 렌더
+    function renderPager(totalPages) {
+      if (!totalPages || totalPages <= 1) { pagerEl.innerHTML=''; return; }
+    
+      const makeBtn = (label, page, disabled=false, active=false) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.disabled = disabled;
+        b.style = `padding:6px 10px;border-radius:8px;border:1px solid #ddd;background:${active?'#111':'#fff'};color:${active?'#fff':'#111'};`;
+        if (!disabled && !active) b.onclick = () => loadPaged(page);
+        return b;
+      };
+    
+      pagerEl.innerHTML = '';
+      const curr = lastPage;
+      const left = Math.max(1, curr - 2);
+      const right = Math.min(totalPages, curr + 2);
+    
+      pagerEl.appendChild(makeBtn('«', 1, curr===1));
+      pagerEl.appendChild(makeBtn('‹', Math.max(1,curr-1), curr===1));
+      for (let p = left; p <= right; p++) pagerEl.appendChild(makeBtn(String(p), p, false, p===curr));
+      pagerEl.appendChild(makeBtn('›', Math.min(totalPages,curr+1), curr===totalPages));
+      pagerEl.appendChild(makeBtn('»', totalPages, curr===totalPages));
+    }
+    
+    // 상세 화면
+    async function showDetail(id){
+      detailEl.style.display = 'block';
+      detailEl.innerHTML = '상세 불러오는 중...';
+      const r = await fetch(`/api/papers/${id}`);
+      if (!r.ok) { detailEl.textContent='상세 조회 실패'; return; }
+      const p = await r.json();
+      const authors = Array.isArray(p.authors) ? p.authors.join(', ') : (p.authors_text || '');
+      let sectionsHtml = '';
+      if (p.sections && typeof p.sections === 'object') {
+        for (const [k,v] of Object.entries(p.sections)) {
+          const text = String(v||'');
+          sectionsHtml += `
+            <details style="margin:6px 0">
+              <summary><b>${escapeHtml(k)}</b></summary>
+              <div class="pre" style="margin-top:6px">${escapeHtml(text.length>1200?text.slice(0,1200)+'…':text)}</div>
+            </details>`;
+        }
+      }
+      detailEl.innerHTML = `
+        <h3 style="margin:4px 0">${escapeHtml(p.title)}</h3>
+        <div class="small" style="margin-bottom:8px">#${p.id} · ${p.created_at}</div>
+        ${authors ? `<div><b>Authors:</b> ${escapeHtml(authors)}</div>`:''}
+        ${p.abstract ? `<div style="margin-top:8px"><b>Abstract</b><div class="pre">${escapeHtml(p.abstract)}</div></div>`:''}
+        ${sectionsHtml ? `<div style="margin-top:8px"><b>Sections</b>${sectionsHtml}</div>`:''}
+      `;
+    }
+    
+    // --- RAG 검색 ---
+    document.getElementById('btnRag').onclick = async () => {
+      detailEl.style.display = 'none';
+      listEl.innerHTML = 'RAG 검색 중...';
+      const query = qEl.value.trim();
+      if (!query) { listEl.textContent = '검색어를 입력하세요.'; return; }
+      console.log('RAG 검색 중...{index.html}', query);
+      try {
+        const r = await fetch('/api/rag-search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, topK: 10 })
+        });
+        console.log('RAG 검색 중...{index.html}', r);
+        const { results, error } = await r.json();
+        if (error) { listEl.textContent = '에러: ' + error; return; }
+        if (!results?.length) { listEl.textContent = '결과 없음'; return; }
+
+        listEl.innerHTML = '';
+        for (const h of results) {
+          const div = document.createElement('div');
+          div.className = 'card rag';
+          div.dataset.pid = h.paper_id; // click → detail by paper_id
+
+          const title = escapeHtml(h.title || '(no title)');
+          const authors = escapeHtml(h.authors || '');
+          const abstract = escapeHtml(h.abstract || h.display || h.snippet || '');
+
+          div.innerHTML = `
+            <div class="title">${title}</div>
+            ${authors ? `<div class="meta">${authors}</div>` : ''}
+            <div class="small pre" style="margin-top:6px">${abstract}</div>
+          `;
+
+          listEl.appendChild(div);
+          div.addEventListener('click', async () => {
+            const pid = h.paper_id;
+            if (!pid) return;
+            try {
+              const r = await fetch(`/api/paper-by-id/${encodeURIComponent(pid)}`);
+              if (!r.ok) throw new Error('not ok');
+              const p = await r.json();
+              // Always use showDetail to render the detail view for consistency
+              if (p && typeof p.id !== 'undefined') {
+                await showDetail(p.id);
+              } else if (typeof pid !== 'undefined') {
+                // If fallback, try to use showDetail with pid (could be string id)
+                await showDetail(pid);
+              }
+            } catch (e) {
+              detailEl.style.display = 'block';
+              detailEl.textContent = '상세 조회 실패';
+            }
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+          });
+        }
+      } catch (e) {
+        listEl.textContent = '에러: ' + (e.message||e);
+      }
+    };
+
+
+
+    // HTML 이스케이프
+    function escapeHtml(s){ 
+      return String(s||'').replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); 
+    }
+    
+    document.getElementById('btnAsk').addEventListener('click', () => {
+    const seed = (document.getElementById('q')?.value || '').trim();
+    const features = [
+      'width=640','height=740',
+      'menubar=no','toolbar=no','location=no','status=no',
+      'resizable=yes','scrollbars=yes','noopener','noreferrer'
+    ].join(',');
+    const url = seed ? '/ai.html?q=' + encodeURIComponent(seed) : '/ai.html';
+    const w = window.open(url, 'aiAskPopup', features);
+    if (!w || w.closed) {
+      alert('팝업이 차단되었습니다. 브라우저에서 팝업 허용을 켜주세요.');
+    }
+  });
+
+document.getElementById("elasticSearch").onclick = async () => {
+    const q = document.getElementById("q").value.trim();
+    const resDiv = document.getElementById("searchResults");
+    resDiv.textContent = "검색 중...";
+
+    const r = await fetch("/api/search-papers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q })
+    });
+    const { results } = await r.json();
+
+    resDiv.innerHTML = results.map(doc => `
+      <div>
+        <b>${doc.title}</b> (${doc.authors})<br/>
+        ${doc.text.slice(0,200)}...
+      </div>
+    `).join("<hr/>");
+  };
+
+
+
+
+
+    // 첫 로드: 기본은 일반검색 모드로 1페이지
+    loadPaged(1);
+    </script>
+    </file>

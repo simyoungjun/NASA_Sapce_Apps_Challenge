@@ -1,0 +1,14 @@
+node_modules
+.env
+app.db
+data/
+server_1.js
+server_0.js
+sever_0.js
+public/index_1.html
+public/index_0.html
+server_es_attach.js
+preprocess_json.py
+data.sqlite
+db.js
+data_backup.sqlite
